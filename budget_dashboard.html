@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#1a1a2e">
+<link rel="manifest" href="manifest.json">
+<title>لوحة الميزانية</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:system-ui,sans-serif;background:#0f0f1a;color:#e8e8f0;min-height:100vh;padding:1rem}
+  h1{font-size:20px;font-weight:500;margin-bottom:1.5rem;color:#c9b8ff}
+  .grid-4{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin-bottom:1.5rem}
+  .card{background:#1a1a2e;border:0.5px solid #2a2a4a;border-radius:12px;padding:1rem}
+  .card label{font-size:12px;color:#888;display:block;margin-bottom:4px}
+  .card .val{font-size:22px;font-weight:500}
+  .green{color:#5dcaa5}.red{color:#f09595}.amber{color:#ef9f27}.purple{color:#c9b8ff}
+  .section{background:#1a1a2e;border:0.5px solid #2a2a4a;border-radius:12px;padding:1rem;margin-bottom:1rem}
+  .section h2{font-size:15px;font-weight:500;margin-bottom:1rem;color:#c9b8ff}
+  .form-row{display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:8px;align-items:end}
+  input,select{background:#0f0f1a;border:0.5px solid #3a3a5a;border-radius:8px;color:#e8e8f0;padding:8px 10px;font-size:14px;width:100%;outline:none}
+  input:focus,select:focus{border-color:#7f77dd}
+  select option{background:#1a1a2e}
+  button{background:#7f77dd;color:#fff;border:none;border-radius:8px;padding:8px 16px;font-size:14px;cursor:pointer;white-space:nowrap}
+  button:hover{background:#534ab7}
+  .progress-bar{background:#2a2a4a;border-radius:20px;height:10px;margin:6px 0}
+  .progress-fill{height:10px;border-radius:20px;background:#5dcaa5;transition:width .4s}
+  .progress-fill.warn{background:#ef9f27}
+  .progress-fill.danger{background:#f09595}
+  table{width:100%;font-size:13px;border-collapse:collapse}
+  th{color:#888;font-weight:400;text-align:right;padding:6px 0;border-bottom:0.5px solid #2a2a4a}
+  td{padding:8px 0;border-bottom:0.5px solid #1e1e30;vertical-align:middle}
+  .del-btn{background:none;border:none;color:#f09595;cursor:pointer;padding:2px 6px;font-size:16px}
+  .del-btn:hover{color:#e24b4a}
+  .badge{font-size:11px;padding:2px 8px;border-radius:20px;display:inline-block}
+  .badge.income{background:#0e3d2e;color:#5dcaa5}
+  .badge.expense{background:#3d1a1a;color:#f09595}
+  .chart-wrap{position:relative;height:200px}
+  .budget-row{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+  .budget-label{font-size:13px;color:#aaa}
+  .budget-amount{font-size:13px;font-weight:500}
+  input[type=number]{-moz-appearance:textfield}
+  .empty{color:#555;font-size:13px;text-align:center;padding:1rem}
+</style>
+</head>
+<body>
+<h1>💰 لوحة الميزانية</h1>
+
+<div class="grid-4">
+  <div class="card"><label>الدخل الكلي</label><div class="val green" id="tot-income">0 د.م</div></div>
+  <div class="card"><label>المصاريف الكلية</label><div class="val red" id="tot-expense">0 د.م</div></div>
+  <div class="card"><label>المتبقي</label><div class="val purple" id="balance">0 د.م</div></div>
+  <div class="card"><label>عدد المعاملات</label><div class="val amber" id="count">0</div></div>
+</div>
+
+<div class="section">
+  <h2>إضافة معاملة</h2>
+  <div class="form-row">
+    <div><label style="font-size:12px;color:#888;margin-bottom:4px;display:block">الوصف</label><input id="desc" placeholder="مثال: فاتورة كهرباء" /></div>
+    <div><label style="font-size:12px;color:#888;margin-bottom:4px;display:block">المبلغ (د.م)</label><input id="amount" type="number" placeholder="0.00" min="0" /></div>
+    <div><label style="font-size:12px;color:#888;margin-bottom:4px;display:block">الفئة</label>
+      <select id="cat">
+        <option value="أكل">🍔 أكل</option>
+        <option value="نقل">🚗 نقل</option>
+        <option value="دراسة">📚 دراسة</option>
+        <option value="ترفيه">🎮 ترفيه</option>
+        <option value="صحة">💊 صحة</option>
+        <option value="فواتير">💡 فواتير</option>
+        <option value="دخل" style="color:#5dcaa5">💵 دخل</option>
+        <option value="أخرى">📦 أخرى</option>
+      </select>
+    </div>
+    <div style="display:flex;gap:6px;align-items:flex-end">
+      <button onclick="addTx('expense')">+ مصروف</button>
+      <button onclick="addTx('income')" style="background:#0e3d2e;color:#5dcaa5;border:0.5px solid #1d6e50">+ دخل</button>
+    </div>
+  </div>
+</div>
+
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem;margin-bottom:1rem">
+  <div class="section">
+    <h2>توزيع المصاريف</h2>
+    <div class="chart-wrap"><canvas id="pieChart"></canvas></div>
+  </div>
+  <div class="section">
+    <h2>تقدم الميزانية</h2>
+    <div style="display:flex;gap:6px;margin-bottom:12px">
+      <button id="btn-week" onclick="setPeriod('week')" style="flex:1;font-size:13px;padding:6px">أسبوعية</button>
+      <button id="btn-month" onclick="setPeriod('month')" style="flex:1;font-size:13px;padding:6px">شهرية</button>
+    </div>
+    <div style="margin-bottom:1rem">
+      <label style="font-size:12px;color:#888" id="budget-label-txt">الميزانية الشهرية (د.م)</label>
+      <input id="budget-limit" type="number" placeholder="مثال: 3000" style="margin-top:4px" oninput="updateProgress()" />
+    </div>
+    <div id="progress-section">
+      <div class="budget-row"><span class="budget-label">المصروف</span><span class="budget-amount red" id="prog-spent">0 د.م</span></div>
+      <div class="progress-bar"><div class="progress-fill" id="prog-bar" style="width:0%"></div></div>
+      <div class="budget-row" style="margin-top:4px"><span class="budget-label">المتبقي من الميزانية</span><span class="budget-amount green" id="prog-left">—</span></div>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <h2>الصلوات اليومية</h2>
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+    <span style="font-size:12px;color:#888" id="pray-date"></span>
+    <span style="font-size:13px;color:#5dcaa5" id="pray-count"></span>
+  </div>
+  <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:8px" id="pray-grid"></div>
+</div>
+
+<div class="section">
+  <h2>سجل المعاملات</h2>
+  <table>
+    <thead><tr><th>الوصف</th><th>الفئة</th><th>النوع</th><th>المبلغ</th><th>التاريخ</th><th></th></tr></thead>
+    <tbody id="tx-list"><tr><td colspan="6" class="empty">لا توجد معاملات بعد</td></tr></tbody>
+  </table>
+</div>
+
+<script>
+let txs = JSON.parse(localStorage.getItem('budget_txs')||'[]');
+let pie;
+
+const colors = ['#7f77dd','#5dcaa5','#ef9f27','#d4537e','#378add','#e24b4a','#639922','#d85a30'];
+
+function save(){localStorage.setItem('budget_txs',JSON.stringify(txs))}
+
+function addTx(type){
+  const desc = document.getElementById('desc').value.trim();
+  const amount = parseFloat(document.getElementById('amount').value);
+  const cat = document.getElementById('cat').value;
+  if(!desc||isNaN(amount)||amount<=0) return alert('يرجى ملء جميع الحقول بشكل صحيح');
+  txs.unshift({id:Date.now(),desc,amount,cat,type,date:new Date().toLocaleDateString('ar-MA'),timestamp:Date.now()});
+  save(); 
+const prayers = ['الفجر','الظهر','العصر','المغرب','العشاء'];
+const todayKey = () => 'pray_'+new Date().toISOString().slice(0,10);
+
+function loadPrayers(){
+  return JSON.parse(localStorage.getItem(todayKey())||'{}');
+}
+function savePrayers(data){localStorage.setItem(todayKey(),JSON.stringify(data));}
+
+function renderPrayers(){
+  const data = loadPrayers();
+  const done = prayers.filter(p=>data[p]).length;
+  document.getElementById('pray-date').textContent = new Date().toLocaleDateString('ar-MA',{weekday:'long',year:'numeric',month:'long',day:'numeric'});
+  document.getElementById('pray-count').textContent = done + ' / 5 ✓';
+  document.getElementById('pray-grid').innerHTML = prayers.map(p=>`
+    <div onclick="togglePray('${p}')" style="cursor:pointer;text-align:center;padding:12px 6px;border-radius:10px;border:0.5px solid ${data[p]?'#1d6e50':'#2a2a4a'};background:${data[p]?'#0e3d2e':'#0f0f1a'};transition:all .2s">
+      <div style="font-size:22px;margin-bottom:4px">${data[p]?'✅':'🔲'}</div>
+      <div style="font-size:12px;color:${data[p]?'#5dcaa5':'#888'}">${p}</div>
+    </div>`).join('');
+}
+
+function togglePray(name){
+  const data = loadPrayers();
+  data[name] = !data[name];
+  savePrayers(data);
+  renderPrayers();
+}
+
+renderPrayers();
+render();
+  document.getElementById('desc').value='';
+  document.getElementById('amount').value='';
+}
+
+function deleteTx(id){txs=txs.filter(t=>t.id!==id);save();render()}
+
+function render(){
+  const income = txs.filter(t=>t.type==='income').reduce((s,t)=>s+t.amount,0);
+  const expense = txs.filter(t=>t.type==='expense').reduce((s,t)=>s+t.amount,0);
+  document.getElementById('tot-income').textContent=fmt(income);
+  document.getElementById('tot-expense').textContent=fmt(expense);
+  document.getElementById('balance').textContent=fmt(income-expense);
+  document.getElementById('count').textContent=txs.length;
+
+  const list=document.getElementById('tx-list');
+  if(!txs.length){list.innerHTML='<tr><td colspan="6" class="empty">لا توجد معاملات بعد</td></tr>';} 
+  else {
+    list.innerHTML=txs.map(t=>`
+      <tr>
+        <td>${t.desc}</td>
+        <td>${t.cat}</td>
+        <td><span class="badge ${t.type}">${t.type==='income'?'دخل':'مصروف'}</span></td>
+        <td style="color:${t.type==='income'?'#5dcaa5':'#f09595'}">${t.type==='income'?'+':'-'}${fmt(t.amount)}</td>
+        <td style="color:#666">${t.date}</td>
+        <td><button class="del-btn" onclick="deleteTx(${t.id})">×</button></td>
+      </tr>`).join('');
+  }
+
+  renderPie();
+  updateProgress();
+}
+
+function fmt(n){return n.toLocaleString('ar-MA',{minimumFractionDigits:2,maximumFractionDigits:2})+' د.م'}
+
+function renderPie(){
+  const expenses = txs.filter(t=>t.type==='expense');
+  const cats={};
+  expenses.forEach(t=>cats[t.cat]=(cats[t.cat]||0)+t.amount);
+  const labels=Object.keys(cats), data=Object.values(cats);
+  const ctx=document.getElementById('pieChart').getContext('2d');
+  if(pie)pie.destroy();
+  if(!data.length){ctx.clearRect(0,0,300,200);return}
+  pie=new Chart(ctx,{type:'doughnut',data:{labels,datasets:[{data,backgroundColor:colors.slice(0,data.length),borderWidth:0,hoverOffset:4}]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom',labels:{color:'#aaa',font:{size:11},boxWidth:12,padding:8}}}}
+  });
+}
+
+let period = 'month';
+
+function setPeriod(p){
+  period = p;
+  const btnW = document.getElementById('btn-week');
+  const btnM = document.getElementById('btn-month');
+  btnW.style.background = p==='week'?'#7f77dd':'transparent';
+  btnW.style.color = p==='week'?'#fff':'#aaa';
+  btnM.style.background = p==='month'?'#7f77dd':'transparent';
+  btnM.style.color = p==='month'?'#fff':'#aaa';
+  document.getElementById('budget-label-txt').textContent = p==='week'?'الميزانية الأسبوعية (د.م)':'الميزانية الشهرية (د.م)';
+  updateProgress();
+}
+
+function inPeriod(tx){
+  const now = new Date();
+  const txDate = new Date(tx.timestamp||Date.now());
+  if(period==='month') return txDate.getMonth()===now.getMonth() && txDate.getFullYear()===now.getFullYear();
+  const weekStart = new Date(now); weekStart.setDate(now.getDate()-now.getDay());
+  weekStart.setHours(0,0,0,0);
+  return txDate >= weekStart;
+}
+
+function updateProgress(){
+  const limit=parseFloat(document.getElementById('budget-limit').value)||0;
+  const spent=txs.filter(t=>t.type==='expense'&&inPeriod(t)).reduce((s,t)=>s+t.amount,0);
+  const pct=limit>0?Math.min((spent/limit)*100,100):0;
+  document.getElementById('prog-spent').textContent=fmt(spent);
+  const bar=document.getElementById('prog-bar');
+  bar.style.width=pct+'%';
+  bar.className='progress-fill'+(pct>=90?' danger':pct>=70?' warn':'');
+  document.getElementById('prog-left').textContent=limit>0?fmt(Math.max(limit-spent,0)):'—';
+}
+
+render();
+</script>
+</body>
+</html>
